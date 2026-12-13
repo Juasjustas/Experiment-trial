@@ -565,8 +565,8 @@ function screenSAM(phase, next){
     <form class="card" id="sam" novalidate>
       <div class="stack">
         <span class="eyebrow">${phase==="pre" ? "Prieš žaidimą" : "Po žaidimo"}</span>
-        <h2>Kaip jautiesi šiuo metu?</h2>
         <p>${esc(SAM.intro)}</p>
+        <h2>Kaip jautiesi šiuo metu?</h2>
       </div>
       <div class="q-list">
         ${SAM.scales.map((sc,i) => `
