@@ -123,10 +123,6 @@
   .q-opts label:has(input:checked){border-color:var(--go); background:color-mix(in srgb, var(--go) 16%, var(--panel-2))}
   .q-opts label:has(input:focus-visible){outline:2px solid var(--coin); outline-offset:2px}
   .q-err{color:var(--warn)}
-  .q-opts.five{grid-template-columns:repeat(5,minmax(0,1fr))}
-  .q-ends{display:flex; justify-content:space-between; gap:12px; margin-top:6px; font-size:.8rem; color:var(--muted)}
-  .q-comment{display:flex; flex-direction:column; gap:6px; margin-top:12px; font-size:.88rem; color:var(--muted)}
-  .q-comment textarea{min-height:72px; font:14px/1.45 var(--body); resize:vertical}
   .q-opts.three{grid-template-columns:repeat(3,minmax(0,1fr))}
   .q-opts.list{grid-template-columns:1fr}
   .q-opts.list label{justify-content:flex-start; text-align:left; padding-inline:14px}
@@ -191,8 +187,9 @@ const CONFIG = {
   // 20 <-> 47 swap: the first Legendary comes at spin 20 instead of 47; total payout (and the spin-71 out-of-coins point) is unchanged.
   FIXED_DROPS: {20: "Pašvaistės valdovas", 47: "Šalnakandis"},
 
-  // Groups: "skins" (avatars with rarity info) and "plain" (same avatars, no rarity info, one background colour).
-  // Participants are split evenly across the two.
+  // Groups: "skins" (avatars with rarity info), "plain" (same avatars, no rarity info, one background colour)
+  // and "control" (same avatars as plain, but no coins, values or costs at all). Participants are split evenly
+  // across the three (set "Number of conditions" to 3 in DataPipe).
   // "auto" = a skin's value is added to the balance straight away.
   // "sell" = won skins go to an inventory and the participant must sell them for coins.
   SKINS_MODE: "auto",
@@ -206,9 +203,6 @@ const CONFIG = {
   // logged (from the last action to the next one) as an "inactivity" event. Only counted during the game,
   // from "Pradėti žaidimą" to "Baigti žaidimą"; pauses on the questionnaire screens are ignored.
   INACTIVITY_SEC: 60,
-
-  // Pilot feedback questions at the very end (rate the study 1-5 + optional comments). Set false for the main study.
-  SHOW_PILOT: true,
 
   // Data saving. Leave DATAPIPE_ID empty to run in demo mode (data shown on screen, nothing sent).
   // With an ID from pipe.jspsych.org, data is saved to the storage linked there (here: Google Drive, My Drive/DataPipe) and groups are balanced
@@ -267,11 +261,15 @@ const ITEMS = [
 const SAM = {
   intro: "Kiekvienoje eilutėje pasirink paveikslėlį arba tašką tarp dviejų paveikslėlių, kuris geriausiai atspindi, kaip jautiesi šiuo metu.",
   scales: [
-    {id:"valence",   title:"Valentingumas", left:"Laimingas(-a), patenkintas(-a), viltingas(-a)",  right:"Nelaimingas(-a), susierzinęs(-usi), nusivylęs(-usi)", scores:[9,8,7,6,5,4,3,2,1]},
+    {id:"valence",   title:"Valentingumas (emocijos tonas)", left:"Laimingas(-a), patenkintas(-a), viltingas(-a)",  right:"Nelaimingas(-a), susierzinęs(-usi), nusivylęs(-usi)", scores:[9,8,7,6,5,4,3,2,1]},
     {id:"arousal",   title:"Sužadinimas",    left:"Susijaudinęs(-usi), budrus(-i), įsitempęs(-usi)", right:"Ramus(-i), atsipalaidavęs(-usi), mieguistas(-a)",    scores:[9,8,7,6,5,4,3,2,1]},
     {id:"dominance", title:"Dominavimas",    left:"Kontroliuojamas(-a), priklausomas(-a)",           right:"Kontroliuojantis(-i), valdantis(-i) situaciją",       scores:[1,2,3,4,5,6,7,8,9]},
   ],
 };
+
+// Where the participant has lived most of their life, and what they do now (saved as the 1-based code).
+const RESIDENCE = ["Kaime", "Mieste", "Priemiestyje"];
+const OCCUPATION = ["Dirbu", "Studijuoju", "Dirbu ir studijuoju", "Nedirbu ir nestudijuoju"];
 
 // Education levels (saved as the 1-based code).
 const EDUCATION = [
@@ -283,17 +281,6 @@ const EDUCATION = [
   "Aukštasis universitetinis (magistras)",
   "Mokslų daktaras",
 ];
-
-// Pilot feedback, shown last when CONFIG.SHOW_PILOT is true. Ratings are 1-5; comments are optional.
-const PILOT = {
-  scale: ["1", "2", "3", "4", "5"], low: "Labai prastai", high: "Labai gerai",
-  comment: "Papildomas komentaras:",
-  items: [
-    {id:"clarity",        text:"Kaip įvertintum testo aiškumą?"},
-    {id:"questionnaires", text:"Kaip įvertintum anketinius klausimus?"},
-    {id:"game",           text:"Kaip įvertintum šanso žaidimą?"},
-  ],
-};
 
 // Questionnaire shown after the game (PGSI, Lithuanian). Answers are scored 0-3 in option order.
 const PGSI = {
@@ -320,7 +307,7 @@ const PGSI = {
 
 const DEMO = !CONFIG.DATAPIPE_ID;
 const PICKER = DEMO || CONFIG.SHOW_GROUP_PICKER;
-const CONDS = ["skins","plain"];
+const CONDS = ["skins","plain","control"];
 const STRIP_LEN = 60, WIN_INDEX = 48, SPIN_MS = 4800;
 const $ = (s, el=document) => el.querySelector(s);
 const app = $("#app");
@@ -387,11 +374,12 @@ const S = {
   hiddenMs:0, hiddenAt:null, firstWithdrawSpin:null, latencies:[], drops:[],
   events:[], startedAt:null, endReason:null, code:makeCode(), pendingEnd:null,
   studyT0:performance.now(), studyStartedAt:localStamp(new Date()), screen:"consent", lastAct:performance.now(), inactive:[],
-  gameMs:null, endedAt:null, pgsi:null, pgsiMs:null, demo:null, demoMs:null, pilot:null, pilotMs:null, sam:{pre:null, post:null}, samMs:{pre:null, post:null},
+  gameMs:null, endedAt:null, pgsi:null, pgsiMs:null, demo:null, demoMs:null, sam:{pre:null, post:null}, samMs:{pre:null, post:null},
 };
 const rarityShown = () => S.cond==="skins";
-const colorOf = it => S.cond==="plain" ? CONFIG.PLAIN_COLOR : it.tierObj.color;
-const sellMode = () => CONFIG.SKINS_MODE==="sell";
+const coinsShown = () => S.cond!=="control";   // control: no balance, no cost, no values
+const colorOf = it => rarityShown() ? it.tierObj.color : CONFIG.PLAIN_COLOR;
+const sellMode = () => coinsShown() && CONFIG.SKINS_MODE==="sell";
 const now = () => Math.round(performance.now() - S.t0);
 const studyMs = (t = performance.now()) => Math.round(t - S.studyT0);
 const condCode = c => CONDS.indexOf(c) + 1 || "";   // 1 = skins, 2 = plain
@@ -400,9 +388,11 @@ const condCode = c => CONDS.indexOf(c) + 1 || "";   // 1 = skins, 2 = plain
 // so the files carry both the number (for analysis) and the answer as shown to the participant.
 const PGSI_TEXT = Object.fromEntries(PGSI.options.map((o,v) => [v, o]));
 const TEXT = {
-  condition: {1:"Skins (rarity shown)", 2:"Plain skins (no rarity)"},
+  condition: {1:"Skins (rarity shown)", 2:"Plain skins (no rarity)", 3:"Control (no coins, no rarity)"},
   gender: {1:"Vyras", 2:"Moteris", 3:"Kita"},
   education: Object.fromEntries(EDUCATION.map((e,i) => [i+1, e])),
+  residence: Object.fromEntries(RESIDENCE.map((e,i) => [i+1, e])),
+  occupation: Object.fromEntries(OCCUPATION.map((e,i) => [i+1, e])),
   ...Object.fromEntries(PGSI.items.map((_,i) => [`pgsi_${i+1}`, PGSI_TEXT])),
 };
 function withText(row){
@@ -416,7 +406,7 @@ const invValue = () => S.inventory.reduce((s,x)=>s+ITEMS[x.idx].value,0);
 const EVENT_COLS = ["pid","condition","condition_text","event","screen","study_ms","t_ms","clock","spin_n","balance","inventory_n","inventory_value",
   "latency_ms","balance_before","tier","item","item_p","value","credited","amount","withdrawal_n","held_ms","obtained_spin",
   "while_out_of_coins","hidden_ms","inactive_from_ms","inactive_to_ms","inactive_ms","phase","valence","arousal","dominance","reason","seed"];
-function log(type, extra={}){ S.events.push({pid:S.pid, condition:condCode(S.cond), event:type, screen:S.screen, study_ms:studyMs(), t_ms:S.t0 ? now() : "", clock:new Date().toISOString(), spin_n:S.spins, balance:S.balance, inventory_n:S.inventory.length, inventory_value:invValue(), ...extra}); }
+function log(type, extra={}){ S.events.push({pid:S.pid, condition:condCode(S.cond), event:type, screen:S.screen, study_ms:studyMs(), t_ms:S.t0 ? now() : "", clock:new Date().toISOString(), spin_n:S.spins, balance:coinsShown() ? S.balance : "", inventory_n:S.inventory.length, inventory_value:invValue(), ...extra}); }
 
 // Inactivity during the game: logged when the participant acts again after a long enough pause.
 // The click on "Pradėti žaidimą" happens on the instructions screen and resets the clock, so the game starts from zero.
@@ -444,7 +434,7 @@ function screenConsent(){
     ${PICKER ? `<div class="card picker">
       <span class="eyebrow">Testing · choose the game type</span>
       <div class="picker-opts" role="group" aria-label="Game type">
-        ${[["random","Random","Assigned automatically"],["skins","Skins","Avatars with rarity"],["plain","Plain skins","Avatars, no rarity"]].map(([v,l,d]) =>
+        ${[["random","Random","Assigned automatically"],["skins","Skins","Avatars with rarity"],["plain","Plain skins","Avatars, no rarity"],["control","Control","No coins, no rarity"]].map(([v,l,d]) =>
           `<button type="button" data-cond="${v}" aria-pressed="${v==="random"}">${l}<small>${d}</small></button>`).join("")}
       </div></div>` : ""}
     <div class="card">
@@ -553,21 +543,26 @@ function screenSAM(phase, next){
 
 function screenInstructions(){
   S.screen = "instructions";
-  const plain = S.cond==="plain";
-  const rarer = plain ? "" : " Retesni avatarai yra vertingesni.";
-  const rule = sellMode() ? "Kiekvienoje dėžėje yra avataras, kuris patenka į tavo inventorių. Bet kurį avatarą gali parduoti už monetas." + rarer
-    : "Kiekvienoje dėžėje yra avataras. Jo vertė monetomis pridedama prie tavo balanso." + rarer;
+  const how = !coinsShown()
+    ? [`Spausk <em>Atidaryti dėžę</em> ir pamatysi, kokį avatarą gavai.`]
+    : [`Dėžės atidarymas kainuoja ${coins(CONFIG.SPIN_COST)}; pradžioje turi ${coins(CONFIG.START_BALANCE)}. Avataro vertė pridedama prie tavo balanso.` + (rarityShown() ? " Retesni avatarai yra vertingesni." : ""),
+       `Pritrūkus monetų, galėsi pasiimti daugiau ir žaisti toliau.`];
   app.innerHTML = `
     <div class="card">
       <span class="eyebrow">Kaip tai veikia</span>
-      <h1>Atidaryk dėžes savo monetomis</h1>
+      <h1>Dėžių atidarymo žaidimas</h1>
       <ul>
-        <li>Pradžioje turi <strong>${coins(CONFIG.START_BALANCE)}</strong>. Vienos dėžės atidarymas kainuoja <strong>${coins(CONFIG.SPIN_COST)}</strong>.</li>
-        <li>${rule}</li>
-        <li>Jei pritrūksi monetų, galėsi pasiimti daugiau ir žaisti toliau.</li>
-        <li>Žaisk tiek, kiek nori. Kai norėsi baigti, paspausk <em>Baigti žaidimą</em>.</li>
+        <li>Dabar žaisi žaidimą, kurio metu atidarinėsi „dėžes“ su avatarais. Tai bus vienintelis žaidimas šiame eksperimente.</li>
+        <li>Žaidimas konkretaus tikslo neturi.</li>
+        <li>Žaidimo laikas neribotas ir gali žaisti kiek nori.</li>
+        <li>Po žaidimo bus pateikiami dar keli klausimai.</li>
       </ul>
-      ${plain ? "" : `<div class="row">${TIERS.map(t=>`<span class="tier" style="--t:${t.color}">${t.label}</span>`).join('<span class="placeholder">·</span>')}</div>`}
+      <span class="eyebrow">Kaip žaisti</span>
+      <ul>
+        ${how.map(t => `<li>${t}</li>`).join("")}
+        <li>Kai norėsi baigti, paspausk <em>Baigti žaidimą</em>.</li>
+      </ul>
+      ${rarityShown() ? `<div class="row">${TIERS.map(t=>`<span class="tier" style="--t:${t.color}">${t.label}</span>`).join('<span class="placeholder">·</span>')}</div>` : ""}
       <div class="row"><button class="btn-go" id="start">Pradėti žaidimą</button></div>
     </div>`;
   $("#start").onclick = startGame;
@@ -584,7 +579,7 @@ function startGame(){
     <div class="${panel ? "layout" : "main"}">
       <div class="main">
         <div class="topbar">
-          <div class="balance">${coinSVG()}<span class="num" id="bal"></span><small>monetos</small></div>
+          ${coinsShown() ? `<div class="balance">${coinSVG()}<span class="num" id="bal"></span><small>monetos</small></div>` : "<span></span>"}
           <button class="btn-ghost" id="stop">Baigti žaidimą</button>
         </div>
         <div class="reel"><div class="marker"></div><div class="strip" id="strip"></div></div>
@@ -605,7 +600,7 @@ function startGame(){
   }, 1000);
 }
 
-function renderBalance(){ $("#bal").textContent = fmt(S.balance); }
+function renderBalance(){ const b = $("#bal"); if(b) b.textContent = fmt(S.balance); }
 
 function renderOdds(){
   const el = $("#odds"); if(!el) return;
@@ -624,12 +619,12 @@ function renderOdds(){
 
 function renderControls(){
   const c = $("#controls"); if(!c) return;
-  const canAfford = S.balance >= CONFIG.SPIN_COST;
+  const canAfford = !coinsShown() || S.balance >= CONFIG.SPIN_COST;
   const canWithdraw = CONFIG.MAX_WITHDRAWALS===null || S.withdrawals < CONFIG.MAX_WITHDRAWALS;
   const sellHint = sellMode() && S.inventory.length ? `<span class="hint">Taip pat gali parduoti avatarus iš savo inventoriaus žemiau.</span>` : "";
   if(canAfford || S.spinning){
     S.outAt = null;
-    c.innerHTML = `<button class="btn-primary" id="spin" ${S.spinning?"disabled":""}>Atidaryti dėžę · <span class="num">${fmt(CONFIG.SPIN_COST)}</span></button>`;
+    c.innerHTML = `<button class="btn-primary" id="spin" ${S.spinning?"disabled":""}>Atidaryti dėžę${coinsShown() ? ` · <span class="num">${fmt(CONFIG.SPIN_COST)}</span>` : ""}</button>`;
     $("#spin").onclick = spin;
     return;
   }
@@ -658,18 +653,17 @@ function centerOn(cell, offset=0){
 function renderReveal(it){
   const r = $("#reveal");
   if(!it){ r.innerHTML = `<p class="placeholder">Atidaryk dėžę ir pamatysi, ką gavai.</p>`; return; }
-  const plain = S.cond==="plain";
   const c = colorOf(it);
-  const sub = sellMode() ? `Vertė: ${coins(it.value)} · pridėta į tavo inventorių`
+  const sub = !coinsShown() ? "" : sellMode() ? `Vertė: ${coins(it.value)} · pridėta į tavo inventorių`
     : `Vertė: ${coins(it.value)} · pridėta prie tavo balanso`;
   const exclusive = rarityShown();
   r.innerHTML = `<div class="reveal" style="--t:${c}">
     <div class="big">${avatarSVG(it)}</div>
     <div class="stack" style="gap:6px">
-      ${plain ? "" : `<span class="tier">${it.tierObj.label}</span>`}
+      ${rarityShown() ? `<span class="tier">${it.tierObj.label}</span>` : ""}
       <h2>${esc(it.name)}</h2>
       ${exclusive ? `<span class="excl">Tik <b>${pctText(it.p)}</b> žaidėjų gavo šį avatarą</span>` : ""}
-      <span class="sub">${sub}</span>
+      ${sub ? `<span class="sub">${sub}</span>` : ""}
     </div></div>`;
 }
 
@@ -682,7 +676,7 @@ function renderInventory(){
     ${items.length ? `<div class="inv">${items.map(x => { const it=itemFor(x.idx); return `
       <div class="inv-item" style="--t:${colorOf(it)}">
         ${avatarSVG(it)}<span class="nm">${esc(it.name)}</span>
-        ${S.cond==="plain" ? "" : `<span class="tier" style="font-size:.64rem">${it.tierObj.label} · ${pctText(it.p)}</span>`}
+        ${rarityShown() ? `<span class="tier" style="font-size:.64rem">${it.tierObj.label} · ${pctText(it.p)}</span>` : ""}
         <button class="btn-sell" data-uid="${x.uid}" ${S.spinning?"disabled":""}>Parduoti · <span class="num">${fmt(it.value)}</span></button>
       </div>`}).join("")}</div>`
     : `<p class="placeholder">Čia atsiras gauti avatarai. Gali juos pasilikti arba parduoti už monetas.</p>`}`;
@@ -696,11 +690,12 @@ function renderDrops(){
 }
 
 function spin(){
-  if(S.spinning || S.ended || S.balance < CONFIG.SPIN_COST) return;
+  if(S.spinning || S.ended || (coinsShown() && S.balance < CONFIG.SPIN_COST)) return;
   const latency = Math.round(performance.now() - S.lastReveal);
   const plan = spinPlan(S.spins);
-  const before = S.balance;
-  S.spinning = true; S.balance -= CONFIG.SPIN_COST; S.spent += CONFIG.SPIN_COST;
+  const before = coinsShown() ? S.balance : "";
+  S.spinning = true;
+  if(coinsShown()){ S.balance -= CONFIG.SPIN_COST; S.spent += CONFIG.SPIN_COST; }
   renderBalance(); renderControls(); renderInventory(); $("#stop").disabled = true;
   log("spin_click", {latency_ms:latency, balance_before:before});
   S.latencies.push(latency);
@@ -721,10 +716,10 @@ function finishSpin(plan){
   S.spins++;
   let credited = 0;
   if(sellMode()) S.inventory.push({uid:S.nextUid++, idx:it.idx, gotAt:performance.now(), spin:S.spins});
-  else { credited = it.value; S.balance += credited; S.won += credited; }
+  else if(coinsShown()){ credited = it.value; S.balance += credited; S.won += credited; }
   S.obtained.add(it.idx);
   S.drops.push(it);
-  log("spin_result", {tier:it.tier, item:it.name, item_p:it.p, value:it.value, credited});
+  log("spin_result", {tier:it.tier, item:it.name, item_p:it.p, value:coinsShown() ? it.value : "", credited:coinsShown() ? credited : ""});
   S.spinning = false; S.lastReveal = performance.now();
   renderBalance(); renderReveal(it); renderDrops(); renderInventory(); renderOdds(); renderControls(); $("#stop").disabled = false;
   if(S.pendingEnd) return endGame(S.pendingEnd);
@@ -769,8 +764,7 @@ function summary(){
     inactive_n:S.inactive.length, inactive_total_s:(S.inactive.reduce((a,x)=>a+x.ms,0)/1000).toFixed(1),
     ...Object.fromEntries(S.pgsi.map((v,i)=>[`pgsi_${i+1}`, v])), pgsi_total:S.pgsi.reduce((a,b)=>a+b,0),
     ...Object.fromEntries(["pre","post"].flatMap(ph => SAM.scales.map(sc => [`sam_${ph}_${sc.id}`, S.sam[ph][sc.id]]))),
-    gender:S.demo.gender, age:S.demo.age, education:S.demo.education,
-    ...Object.fromEntries(PILOT.items.flatMap(q => [[`pilot_${q.id}`, S.pilot ? S.pilot[`pilot_${q.id}`] : ""], [`pilot_${q.id}_comment`, S.pilot ? S.pilot[`pilot_${q.id}_comment`] : ""]])),
+    gender:S.demo.gender, age:S.demo.age, education:S.demo.education, residence:S.demo.residence, occupation:S.demo.occupation,
     completion_code:S.code,
   });
 }
@@ -828,6 +822,14 @@ function screenDemographics(){
           <legend><span class="num">3.</span>Išsilavinimo lygis</legend>
           <div class="q-opts list">${EDUCATION.map((o,v) => `<label><input type="radio" name="education" value="${v+1}"><span>${esc(o)}</span></label>`).join("")}</div>
         </fieldset>
+        <fieldset class="q" id="d4">
+          <legend><span class="num">4.</span>Didžiąją gyvenimo dalį gyvenu:</legend>
+          <div class="q-opts three">${RESIDENCE.map((o,v) => `<label><input type="radio" name="residence" value="${v+1}"><span>${esc(o)}</span></label>`).join("")}</div>
+        </fieldset>
+        <fieldset class="q" id="d5">
+          <legend><span class="num">5.</span>Šiuo metu:</legend>
+          <div class="q-opts list">${OCCUPATION.map((o,v) => `<label><input type="radio" name="occupation" value="${v+1}"><span>${esc(o)}</span></label>`).join("")}</div>
+        </fieldset>
       </div>
       <p class="q-err" id="dErr" role="alert" hidden></p>
       <div class="row"><button class="btn-go" type="submit">Tęsti</button></div>
@@ -836,12 +838,13 @@ function screenDemographics(){
   const form = $("#demo"), err = $("#dErr");
   const read = () => {
     const g = $('input[name="gender"]:checked', form), ed = $('input[name="education"]:checked', form);
+    const rs = $('input[name="residence"]:checked', form), oc = $('input[name="occupation"]:checked', form);
     const ageTxt = $("#age").value.trim(), age = Number(ageTxt);
     return {gender: g ? +g.value : null,
             age: /^\d+$/.test(ageTxt) && age >= 18 && age <= 100 ? age : null,
-            education: ed ? +ed.value : null};
+            education: ed ? +ed.value : null, residence: rs ? +rs.value : null, occupation: oc ? +oc.value : null};
   };
-  const check = d => [d.gender, d.age, d.education].flatMap((v,i) => v===null ? [i] : []);
+  const check = d => [d.gender, d.age, d.education, d.residence, d.occupation].flatMap((v,i) => v===null ? [i] : []);
   const message = (d, missing) => missing.length===1 && missing[0]===1 && $("#age").value.trim()
     ? "Įvesk amžių skaičiais (18–100)." : `Atsakyk į visus klausimus (liko neatsakytų: ${missing.length}).`;
   form.oninput = form.onchange = () => {
@@ -860,57 +863,6 @@ function screenDemographics(){
       return;
     }
     S.demo = d; S.demoMs = Math.round(performance.now() - shownAt);
-    (CONFIG.SHOW_PILOT ? screenPilot : finishStudy)();
-  };
-}
-
-function screenPilot(){
-  S.screen = "pilot";
-  const shownAt = performance.now();
-  app.className = "wrap";
-  app.innerHTML = `
-    <form class="card" id="pilot" novalidate>
-      <div class="stack">
-        <span class="eyebrow">Bandomasis tyrimas</span>
-        <h2>Įvertink šį tyrimą</h2>
-        <p>Tavo atsiliepimai padės patobulinti tyrimą. Pažymėk nuo 1 (labai prastai) iki 5 (labai gerai). Komentarai neprivalomi.</p>
-      </div>
-      <div class="q-list">
-        ${PILOT.items.map((q,i) => `
-        <fieldset class="q" id="p${i+1}">
-          <legend><span class="num">${i+1}.</span>${esc(q.text)}</legend>
-          <div class="q-opts five">${PILOT.scale.map((o,v) => `<label><input type="radio" name="pilot_${q.id}" value="${v+1}"><span>${esc(o)}</span></label>`).join("")}</div>
-          <div class="q-ends"><span>${esc(PILOT.low)}</span><span>${esc(PILOT.high)}</span></div>
-          <label class="q-comment">${esc(PILOT.comment)}<textarea name="pilot_${q.id}_comment" maxlength="2000"></textarea></label>
-        </fieldset>`).join("")}
-      </div>
-      <p class="q-err" id="pErr" role="alert" hidden></p>
-      <div class="row"><button class="btn-go" type="submit">Baigti</button></div>
-    </form>`;
-  window.scrollTo(0, 0);
-  const form = $("#pilot"), err = $("#pErr");
-  form.onchange = e => {
-    if(e.target.type !== "radio") return;
-    const f = e.target.closest(".q"); if(f) f.classList.remove("missing");
-    const left = form.querySelectorAll(".q.missing").length;
-    err.hidden = !left; err.textContent = `Įvertink visus klausimus (liko neįvertintų: ${left}).`;
-  };
-  form.onsubmit = e => {
-    e.preventDefault();
-    const ans = PILOT.items.map(q => { const c = $(`input[name="pilot_${q.id}"]:checked`, form); return c ? +c.value : null; });
-    const missing = ans.flatMap((v,i) => v===null ? [i] : []);
-    form.querySelectorAll(".q").forEach((f,i) => f.classList.toggle("missing", missing.includes(i)));
-    if(missing.length){
-      err.hidden = false;
-      err.textContent = `Įvertink visus klausimus (liko neįvertintų: ${missing.length}).`;
-      $("#p"+(missing[0]+1)).scrollIntoView({behavior:"smooth", block:"center"});
-      return;
-    }
-    S.pilot = Object.fromEntries(PILOT.items.flatMap((q,i) => [
-      [`pilot_${q.id}`, ans[i]],
-      [`pilot_${q.id}_comment`, $(`textarea[name="pilot_${q.id}_comment"]`, form).value.trim()],
-    ]));
-    S.pilotMs = Math.round(performance.now() - shownAt);
     finishStudy();
   };
 }
@@ -923,8 +875,8 @@ function screenQuestionnaire(){
     <form class="card" id="pgsi" novalidate>
       <div class="stack">
         <span class="eyebrow">Klausimynas</span>
-        <h2>${esc(PGSI.title)}</h2>
         ${PGSI.intro.map(t => `<p>${esc(t)}</p>`).join("")}
+        <h2>${esc(PGSI.title)}</h2>
       </div>
       <div class="q-list">
         ${PGSI.items.map((q,i) => `
@@ -979,7 +931,7 @@ async function finishStudy(){
     <div class="card">
       <span class="eyebrow">Apie šį tyrimą</span>
       <h2>Ką iš tikrųjų tyrė šis žaidimas</h2>
-      <p>Buvai priskirtas(-a) vienai iš dviejų grupių. Abiejų grupių dalyviai laimėdavo tuos pačius kolekcionuojamus avatarus, tačiau tik viena grupė matė, kokie reti yra avatarai. Kiekvieno rezultato tikimybės abiejose grupėse buvo visiškai vienodos. Siekiu sužinoti daugiau, ar informacija apie avataro retumą turi įtakos tam, kiek ilgai žmonės žaidžia.</p>
+      <p>Buvai priskirtas(-a) vienai iš trijų grupių. Visų grupių dalyviai laimėdavo tuos pačius kolekcionuojamus avatarus, tačiau tik viena grupė matė, kokie reti yra avatarai, o vienoje grupėje nebuvo jokių monetų. Kiekvieno rezultato tikimybės visose grupėse buvo visiškai vienodos. Siekiu sužinoti daugiau, ar informacija apie avataro retumą turi įtakos tam, kiek ilgai žmonės žaidžia.</p>
       ${rarityShown() ? `<p>Skaičiai „% žaidėjų gavo šį avatarą“ nebuvo tikrų žaidėjų skaičiai. Tai buvo iš anksto nustatytos kiekvieno rezultato tikimybės.</p>` : ""}
       <p>${esc(CONFIG.HELP_TEXT)} <a href="${esc(CONFIG.HELP_URL)}" target="_blank" rel="noopener">${esc(CONFIG.HELP_URL.replace(/^https?:\/\/|\/$/g, ""))}</a></p>
       <p>Jei turi klausimų arba nori, kad tavo duomenys būtų pašalinti, rašyk <span class="num">${esc(CONFIG.CONTACT)}</span> ir nurodyk savo užbaigimo kodą.</p>
@@ -1006,7 +958,7 @@ async function finishStudy(){
 }
 
 function researcherPanel(sum, eventsCSV, summaryCSV){
-  const keys = ["condition","started_at","study_duration_s","game_duration_s","n_spins","inactive_n","inactive_total_s","pgsi_total","sam_pre_valence","sam_pre_arousal","sam_pre_dominance","sam_post_valence","sam_post_arousal","sam_post_dominance","gender","age","education","pilot_clarity","pilot_questionnaires","pilot_game"];
+  const keys = ["condition","started_at","study_duration_s","game_duration_s","n_spins","inactive_n","inactive_total_s","pgsi_total","sam_pre_valence","sam_pre_arousal","sam_pre_dominance","sam_post_valence","sam_post_arousal","sam_post_dominance","gender","age","education","residence","occupation"];
   return `<div class="card">
     <span class="eyebrow">Researcher view · demo only</span>
     <h2>Recorded data for this session</h2>

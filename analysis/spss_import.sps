@@ -99,7 +99,7 @@ VARIABLE LABELS
   seed 'Outcome sequence seed'.
 
 VALUE LABELS
-  condition 1 'Skins (rarity shown)' 2 'Plain skins (no rarity)'
+  condition 1 'Skins (rarity shown)' 2 'Plain skins (no rarity)' 3 'Control (no coins, no rarity)'
   /while_out_of_coins 0 'No' 1 'Yes'.
 
 SAVE OUTFILE='events.sav'.
@@ -154,12 +154,10 @@ GET DATA
     age F3.0
     education F1.0
     education_text A100
-    pilot_clarity F1.0
-    pilot_clarity_comment A4000
-    pilot_questionnaires F1.0
-    pilot_questionnaires_comment A4000
-    pilot_game F1.0
-    pilot_game_comment A4000
+    residence F1.0
+    residence_text A30
+    occupation F1.0
+    occupation_text A60
     completion_code A6.
 EXECUTE.
 DATASET NAME summary WINDOW=FRONT.
@@ -204,28 +202,27 @@ VARIABLE LABELS
   age 'Amžius'
   education 'Išsilavinimo lygis'
   education_text 'Išsilavinimo lygis (text)'
-  pilot_clarity 'Pilot: test clarity (1-5)'
-  pilot_clarity_comment 'Pilot: comment on clarity'
-  pilot_questionnaires 'Pilot: questionnaires (1-5)'
-  pilot_questionnaires_comment 'Pilot: comment on questionnaires'
-  pilot_game 'Pilot: chance game (1-5)'
-  pilot_game_comment 'Pilot: comment on the game'
+  residence 'Didžiąją gyvenimo dalį gyvenu'
+  residence_text 'Didžiąją gyvenimo dalį gyvenu (text)'
+  occupation 'Šiuo metu'
+  occupation_text 'Šiuo metu (text)'
   completion_code 'Completion code'.
 
 VALUE LABELS
-  condition 1 'Skins (rarity shown)' 2 'Plain skins (no rarity)'
+  condition 1 'Skins (rarity shown)' 2 'Plain skins (no rarity)' 3 'Control (no coins, no rarity)'
   /pgsi_1 pgsi_2 pgsi_3 pgsi_4 pgsi_5 pgsi_6 pgsi_7 pgsi_8 pgsi_9 0 'Niekada' 1 'Kartais' 2 'Dažnai' 3 'Beveik visada'
   /gender 1 'Vyras' 2 'Moteris' 3 'Kita'
   /education 1 'Pagrindinis' 2 'Vidurinis' 3 'Profesinis' 4 'Aukštasis koleginis (profesinis bakalauras)'
     5 'Aukštasis universitetinis (bakalauras)' 6 'Aukštasis universitetinis (magistras)' 7 'Mokslų daktaras'
-  /pilot_clarity pilot_questionnaires pilot_game 1 'Labai prastai' 5 'Labai gerai'
+  /residence 1 'Kaime' 2 'Mieste' 3 'Priemiestyje'
+  /occupation 1 'Dirbu' 2 'Studijuoju' 3 'Dirbu ir studijuoju' 4 'Nedirbu ir nestudijuoju'
   /sam_pre_valence sam_post_valence 1 'Unhappy' 9 'Happy'
   /sam_pre_arousal sam_post_arousal 1 'Calm' 9 'Excited'
   /sam_pre_dominance sam_post_dominance 1 'Controlled' 9 'In control'.
 
 VARIABLE LEVEL
-  condition gender education (NOMINAL)
-  /pgsi_1 pgsi_2 pgsi_3 pgsi_4 pgsi_5 pgsi_6 pgsi_7 pgsi_8 pgsi_9 pilot_clarity pilot_questionnaires pilot_game
+  condition gender education residence occupation (NOMINAL)
+  /pgsi_1 pgsi_2 pgsi_3 pgsi_4 pgsi_5 pgsi_6 pgsi_7 pgsi_8 pgsi_9
    sam_pre_valence sam_pre_arousal sam_pre_dominance sam_post_valence sam_post_arousal sam_post_dominance (ORDINAL).
 
 * Derived variables: PGSI risk category (standard cut-offs) and SAM change (after - before).
