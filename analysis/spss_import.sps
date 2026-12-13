@@ -58,7 +58,8 @@ GET DATA
     arousal F1.0
     dominance F1.0
     reason A12
-    seed F10.0.
+    seed F10.0
+    away_ms F12.0.
 EXECUTE.
 DATASET NAME events WINDOW=FRONT.
 
@@ -96,7 +97,8 @@ VARIABLE LABELS
   arousal 'SAM arousal (1-9)'
   dominance 'SAM dominance (1-9)'
   reason 'Game end reason'
-  seed 'Outcome sequence seed'.
+  seed 'Outcome sequence seed'
+  away_ms 'resume: time away before continuing (ms)'.
 
 VALUE LABELS
   condition 1 'Skins (rarity shown)' 2 'Plain skins (no rarity)' 3 'Control (no coins, no rarity)'
@@ -124,6 +126,7 @@ GET DATA
     n_spins F6.0
     inactive_n F4.0
     inactive_total_s F10.1
+    n_resumes F3.0
     pgsi_1 F1.0
     pgsi_1_text A30
     pgsi_2 F1.0
@@ -172,6 +175,7 @@ VARIABLE LABELS
   n_spins 'Cases opened (presses of the open-case button)'
   inactive_n 'Inactivity periods during the game (1 min or more)'
   inactive_total_s 'Total inactive time during the game (s)'
+  n_resumes 'Times the participant left and continued later'
   pgsi_1 'PGSI 1: bet more than could afford to lose'
   pgsi_1_text 'PGSI 1: bet more than could afford to lose (text)'
   pgsi_2 'PGSI 2: needed larger amounts for the same excitement'

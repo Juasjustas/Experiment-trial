@@ -204,6 +204,10 @@ const CONFIG = {
   // from "Pradėti žaidimą" to "Baigti žaidimą"; pauses on the questionnaire screens are ignored.
   INACTIVITY_SEC: 60,
 
+  // Save progress in the participant's browser, so closing the page and opening the link again continues
+  // where they stopped (same device and browser only). Add ?fresh=1 to the link to start over.
+  SAVE_PROGRESS: true,
+
   // Data saving. Leave DATAPIPE_ID empty to run in demo mode (data shown on screen, nothing sent).
   // With an ID from pipe.jspsych.org, data is saved to the storage linked there (here: Google Drive, My Drive/DataPipe) and groups are balanced
   // (set "Number of conditions" to 2 in the DataPipe dashboard).
@@ -216,10 +220,10 @@ const CONFIG = {
   SHEETS_TOKEN: "ELFrAEXK2k0-uuWG",   // must match TOKEN in the Apps Script
 
   STUDY_TITLE: "Įsitraukimas į šanso žaidimus: retumo įtaka, sąsajos su probleminiu lošimu ir subjektyviu susijaudinimu",
-  // First-screen text, one string per paragraph (the pilot wording; update it for the main study).
+  // First-screen text, one string per paragraph.
   INTRO: [
     "Sveikas,",
-    "Aš esu Justas Ašmonas, esu psichologijos 4 kurso studentas ir smagu, kad nusprendei prisidėti prie mano bakalauro projekto. Šiuo metu tai tik pilotinis tyrimas, skirtas pratestuoti klausimus ir jų kokybę. Šis tyrimas susideda iš kelių klausimynų ir žaidimo. Svarbu – žaidimą žaisk tiek, kiek nori, nėra jokio laiko limito, taigi tyrimo trukmė priklauso nuo tavęs. Daugiau informacijos apie šį tyrimą gali atrasti jo pabaigoje.",
+    "Aš esu Justas Ašmonas, esu psichologijos 4 kurso studentas ir smagu, kad nusprendei prisidėti prie mano bakalauro baigiamojo darbo. Šis tyrimas susideda iš kelių klausimynų ir žaidimo. Svarbu – žaidimą žaisk tiek, kiek nori, nėra jokio laiko limito, taigi tyrimo trukmė priklauso nuo tavęs. Daugiau informacijos apie šį tyrimą gali atrasti jo pabaigoje.",
   ],
   CONTACT: "justas.asmonas@fsf.stud.vu.lt",
   HELP_TEXT: "Jei lošimas kelia problemų tau ar tavo artimiesiems, gali nemokamai ir konfidencialiai kreiptis pagalbos:",
@@ -373,7 +377,7 @@ const S = {
   spinning:false, ended:false, t0:null, lastReveal:null, outAt:null,
   hiddenMs:0, hiddenAt:null, firstWithdrawSpin:null, latencies:[], drops:[],
   events:[], startedAt:null, endReason:null, code:makeCode(), pendingEnd:null,
-  studyT0:performance.now(), studyStartedAt:localStamp(new Date()), screen:"consent", lastAct:performance.now(), inactive:[],
+  studyT0:performance.now(), studyStartedAt:localStamp(new Date()), screen:"consent", lastAct:performance.now(), inactive:[], resumes:0, draft:null,
   gameMs:null, endedAt:null, pgsi:null, pgsiMs:null, demo:null, demoMs:null, sam:{pre:null, post:null}, samMs:{pre:null, post:null},
 };
 const rarityShown = () => S.cond==="skins";
@@ -405,7 +409,7 @@ const invValue = () => S.inventory.reduce((s,x)=>s+ITEMS[x.idx].value,0);
 // study_ms counts from the first screen; t_ms counts from the start of the game (empty before it).
 const EVENT_COLS = ["pid","condition","condition_text","event","screen","study_ms","t_ms","clock","spin_n","balance","inventory_n","inventory_value",
   "latency_ms","balance_before","tier","item","item_p","value","credited","amount","withdrawal_n","held_ms","obtained_spin",
-  "while_out_of_coins","hidden_ms","inactive_from_ms","inactive_to_ms","inactive_ms","phase","valence","arousal","dominance","reason","seed"];
+  "while_out_of_coins","hidden_ms","inactive_from_ms","inactive_to_ms","inactive_ms","phase","valence","arousal","dominance","reason","seed","away_ms"];
 function log(type, extra={}){ S.events.push({pid:S.pid, condition:condCode(S.cond), event:type, screen:S.screen, study_ms:studyMs(), t_ms:S.t0 ? now() : "", clock:new Date().toISOString(), spin_n:S.spins, balance:coinsShown() ? S.balance : "", inventory_n:S.inventory.length, inventory_value:invValue(), ...extra}); }
 
 // Inactivity during the game: logged when the participant acts again after a long enough pause.
@@ -425,6 +429,73 @@ document.addEventListener("visibilitychange", () => {
   if(document.hidden){ S.hiddenAt = performance.now(); log("tab_hidden"); }
   else if(S.hiddenAt){ const d = performance.now()-S.hiddenAt; S.hiddenMs += d; S.hiddenAt=null; log("tab_visible", {hidden_ms:Math.round(d)}); }
 });
+
+/* ---------- saved progress (leave and come back) ---------- */
+// Everything needed to continue is kept in this browser's localStorage after each step. Clock times are stored as
+// real dates, so time away counts as time: a break during the game shows up as an inactivity pause when the
+// participant acts again. Cleared once the data is saved; a spin that was still turning when they left is redone.
+const SAVE_KEY = "case-study-progress:" + (CONFIG.DATAPIPE_ID || "demo");
+const SAVED_FIELDS = ["pid","cond","seed","balance","spins","withdrawals","withdrawn","spent","won","sold","soldValue","inventory","nextUid",
+  "latencies","events","startedAt","endReason","code","studyStartedAt","screen","inactive","gameMs","endedAt","ended","pgsi","pgsiMs",
+  "demo","demoMs","sam","samMs","hiddenMs","firstWithdrawSpin","resumes","draft"];
+function saveProgress(){
+  if(!CONFIG.SAVE_PROGRESS) return;
+  const nowP = performance.now(), nowE = Date.now(), epoch = t => t==null ? null : nowE - (nowP - t);
+  try{
+    localStorage.setItem(SAVE_KEY, JSON.stringify({v:1, savedAt:nowE,
+      s:{...Object.fromEntries(SAVED_FIELDS.map(k => [k, S[k]])), obtained:[...S.obtained], drops:S.drops.map(it => it.idx)},
+      studyT0:epoch(S.studyT0), t0:epoch(S.t0), lastAct:epoch(S.lastAct)}));
+  }catch(e){}
+}
+function loadProgress(){
+  if(!CONFIG.SAVE_PROGRESS) return null;
+  try{
+    if(P.get("fresh")){ localStorage.removeItem(SAVE_KEY); return null; }
+    const d = JSON.parse(localStorage.getItem(SAVE_KEY) || "null");
+    if(!d || d.v!==1 || !d.s || !d.s.cond) return null;
+    if(P.get("pid") && P.get("pid")!==d.s.pid) return null;
+    return d;
+  }catch(e){ return null; }
+}
+function clearProgress(){ try{ localStorage.removeItem(SAVE_KEY); }catch(e){} }
+
+// Unfinished answers on the current screen are saved as they are given and put back on return.
+function captureDraft(e){
+  const el = e.target;
+  if(!el.name || !el.closest || !el.closest("form") || (el.type==="radio" && !el.checked)) return;
+  const values = S.draft && S.draft.screen===S.screen ? S.draft.values : {};
+  S.draft = {screen:S.screen, values:{...values, [el.name]:el.value}};
+  saveProgress();
+}
+["change","input"].forEach(t => document.addEventListener(t, captureDraft));
+function applyDraft(){
+  if(!S.draft || S.draft.screen!==S.screen) return;
+  for(const [name, value] of Object.entries(S.draft.values)){
+    const el = document.querySelector(`input[type=radio][name="${CSS.escape(name)}"][value="${CSS.escape(value)}"]`) || document.querySelector(`input[name="${CSS.escape(name)}"]:not([type=radio])`);
+    if(!el) continue;
+    if(el.type==="radio") el.checked = true; else el.value = value;
+    el.dispatchEvent(new Event("change", {bubbles:true}));
+  }
+}
+// Called at the end of every screen: save where the participant is, then restore any unfinished answers.
+function afterRender(){ saveProgress(); applyDraft(); }
+
+function resumeStudy(d){
+  const nowP = performance.now(), nowE = Date.now(), local = e => e==null ? null : nowP - (nowE - e);
+  Object.assign(S, d.s, {obtained:new Set(d.s.obtained), drops:d.s.drops.map(itemFor)});
+  S.studyT0 = local(d.studyT0); S.t0 = local(d.t0); S.lastAct = local(d.lastAct);
+  S.lastReveal = nowP; S.outAt = null;
+  S.resumes++;
+  log("resume", {away_ms:nowE - d.savedAt});
+  if(S.screen==="pgsi") screenQuestionnaire();
+  else if(S.screen==="sam_pre") screenSAM("pre", screenInstructions);
+  else if(S.screen==="instructions") screenInstructions();
+  else if(S.screen==="game") startGame(true);
+  else if(S.screen==="sam_post") screenSAM("post", screenDemographics);
+  else if(S.screen==="demographics") screenDemographics();
+  else if(S.screen==="end") finishStudy();
+  else { clearProgress(); location.reload(); }
+}
 
 /* ---------- screens ---------- */
 function screenConsent(){
@@ -539,6 +610,7 @@ function screenSAM(phase, next){
     log("sam_submit", {phase, ...S.sam[phase]});
     next();
   };
+  afterRender();
 }
 
 function screenInstructions(){
@@ -565,13 +637,13 @@ function screenInstructions(){
       ${rarityShown() ? `<div class="row">${TIERS.map(t=>`<span class="tier" style="--t:${t.color}">${t.label}</span>`).join('<span class="placeholder">·</span>')}</div>` : ""}
       <div class="row"><button class="btn-go" id="start">Pradėti žaidimą</button></div>
     </div>`;
-  $("#start").onclick = startGame;
+  $("#start").onclick = () => startGame(false);
+  afterRender();
 }
 
-function startGame(){
+function startGame(resume){
   S.screen = "game";
-  S.t0 = performance.now(); S.startedAt = new Date().toISOString();
-  log("game_start", {seed:S.seed});
+  if(!resume){ S.t0 = performance.now(); S.startedAt = new Date().toISOString(); log("game_start", {seed:S.seed}); }
   const panel = rarityShown();
   app.className = panel ? "wrap wide" : "wrap";
   app.innerHTML = `
@@ -591,13 +663,15 @@ function startGame(){
       ${panel ? `<aside class="side"><div class="card" id="odds"></div></aside>` : ""}
     </div>`;
   $("#stop").onclick = askStop;
-  renderStrip(spinPlan(0).cells, false);
-  renderBalance(); renderControls(); renderReveal(null); renderInventory(); renderOdds();
+  renderStrip(spinPlan(S.spins).cells, false);
+  renderBalance(); renderControls(); renderReveal(S.drops[S.drops.length-1] || null); renderInventory(); renderOdds();
+  if(S.drops.length) renderDrops();
   S.lastReveal = performance.now();
   S.timer = setInterval(() => {
     if(S.ended) return;
     if(CONFIG.TIME_LIMIT_MIN && now() >= CONFIG.TIME_LIMIT_MIN*60000){ if(S.spinning) S.pendingEnd="time_limit"; else endGame("time_limit"); }
   }, 1000);
+  afterRender();
 }
 
 function renderBalance(){ const b = $("#bal"); if(b) b.textContent = fmt(S.balance); }
@@ -724,6 +798,7 @@ function finishSpin(plan){
   renderBalance(); renderReveal(it); renderDrops(); renderInventory(); renderOdds(); renderControls(); $("#stop").disabled = false;
   if(S.pendingEnd) return endGame(S.pendingEnd);
   if(CONFIG.MAX_SPINS && S.spins >= CONFIG.MAX_SPINS) return endGame("max_spins");
+  saveProgress();
 }
 
 function sell(uid){
@@ -735,6 +810,7 @@ function sell(uid){
   S.balance += it.value; S.won += it.value; S.sold++; S.soldValue += it.value;
   log("sell", {tier:it.tier, item:it.name, item_p:it.p, value:it.value, held_ms:Math.round(performance.now()-x.gotAt), obtained_spin:x.spin, while_out_of_coins:wasBroke ? 1 : 0});
   renderBalance(); renderInventory(); renderControls();
+  saveProgress();
 }
 
 function withdraw(){
@@ -744,6 +820,7 @@ function withdraw(){
   log("withdraw", {amount:CONFIG.WITHDRAW_AMOUNT, latency_ms:latency, withdrawal_n:S.withdrawals});
   S.outAt = null; S.lastReveal = performance.now();
   renderBalance(); renderControls();
+  saveProgress();
 }
 
 function askStop(){
@@ -761,7 +838,7 @@ function summary(){
   return withText({
     pid:S.pid, condition:condCode(S.cond), started_at:S.studyStartedAt,
     study_duration_s:(studyMs()/1000).toFixed(1), game_duration_s:(S.gameMs/1000).toFixed(1), n_spins:S.spins,
-    inactive_n:S.inactive.length, inactive_total_s:(S.inactive.reduce((a,x)=>a+x.ms,0)/1000).toFixed(1),
+    inactive_n:S.inactive.length, inactive_total_s:(S.inactive.reduce((a,x)=>a+x.ms,0)/1000).toFixed(1), n_resumes:S.resumes,
     ...Object.fromEntries(S.pgsi.map((v,i)=>[`pgsi_${i+1}`, v])), pgsi_total:S.pgsi.reduce((a,b)=>a+b,0),
     ...Object.fromEntries(["pre","post"].flatMap(ph => SAM.scales.map(sc => [`sam_${ph}_${sc.id}`, S.sam[ph][sc.id]]))),
     gender:S.demo.gender, age:S.demo.age, education:S.demo.education, residence:S.demo.residence, occupation:S.demo.occupation,
@@ -865,6 +942,7 @@ function screenDemographics(){
     S.demo = d; S.demoMs = Math.round(performance.now() - shownAt);
     finishStudy();
   };
+  afterRender();
 }
 
 function screenQuestionnaire(){
@@ -909,10 +987,12 @@ function screenQuestionnaire(){
     S.pgsi = ans; S.pgsiMs = Math.round(performance.now() - shownAt);
     screenSAM("pre", screenInstructions);
   };
+  afterRender();
 }
 
 async function finishStudy(){
   S.screen = "end";
+  saveProgress();
   S.events.forEach(e => { e.condition = condCode(S.cond); e.condition_text = TEXT.condition[e.condition] ?? ""; });   // events logged before group assignment get the group too
   const sum = summary();
   const eventsCSV = toCSV(S.events, EVENT_COLS), summaryCSV = toCSV([sum]);
@@ -938,7 +1018,7 @@ async function finishStudy(){
     </div>
     ${DEMO ? researcherPanel(sum, eventsCSV, summaryCSV) : ""}`;
 
-  if(DEMO){ wireCopy(eventsCSV, summaryCSV); return; }
+  if(DEMO){ clearProgress(); wireCopy(eventsCSV, summaryCSV); return; }
   const status = $("#status");
   let ok = false, lastErr = "";
   let summarySaved = false;
@@ -949,6 +1029,7 @@ async function finishStudy(){
       ok = true;
     }catch(e){ lastErr = e && e.message ? e.message : String(e); console.error("DataPipe save failed:", lastErr); await new Promise(r=>setTimeout(r, 1500)); }
   }
+  if(ok) clearProgress();
   status.textContent = ok ? "Tavo atsakymai išsaugoti. Gali uždaryti šį puslapį." : "Nepavyko išsaugoti tavo atsakymų. Nusiųsk aukščiau pateiktą užbaigimo kodą tyrėjui.";
   if(!ok) status.insertAdjacentHTML("afterend", `<p class="placeholder" style="font-size:.8rem">Klaidos informacija tyrėjui: <span class="num">${esc(lastErr || "nėra atsakymo (tinklas užblokuotas arba nėra ryšio)")}</span></p>`);
   if(ok && CONFIG.REDIRECT_URL){
@@ -982,7 +1063,8 @@ function wireCopy(ev, sum){
 }
 
 SAM.scales.forEach(sc => [1,2,3,4,5].forEach(k => { new Image().src = `sam/${sc.id}-${k}.png`; }));
-screenConsent();
+const saved = loadProgress();
+if(saved) resumeStudy(saved); else screenConsent();
 </script>
 
 </body></html>
