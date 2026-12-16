@@ -1,6 +1,6 @@
 <!doctype html>
-<html lang="lt"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"></head><body>
-<title>Dėžių atidarymo tyrimas</title>
+<html lang="lt"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Dėžių atidarymo tyrimas</title></head><body>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500&display=swap">
 <style>
@@ -210,7 +210,7 @@ const CONFIG = {
 
   // Data saving. Leave DATAPIPE_ID empty to run in demo mode (data shown on screen, nothing sent).
   // With an ID from pipe.jspsych.org, data is saved to the storage linked there (here: Google Drive, My Drive/DataPipe) and groups are balanced
-  // (set "Number of conditions" to 2 in the DataPipe dashboard).
+  // (set "Number of conditions" to 3 in the DataPipe dashboard).
   DATAPIPE_ID: "tG82musgz2sa",
   // Optional: send participants on to another page after saving. pid, cond and code are appended.
   REDIRECT_URL: "",
@@ -286,7 +286,7 @@ const EDUCATION = [
   "Mokslų daktaras",
 ];
 
-// Questionnaire shown after the game (PGSI, Lithuanian). Answers are scored 0-3 in option order.
+// Gambling questionnaire shown first, right after consent (PGSI, Lithuanian). Answers are scored 0-3 in option order.
 const PGSI = {
   title: "Per pastaruosius 12 mėnesių:",
   intro: [
@@ -386,7 +386,7 @@ const colorOf = it => rarityShown() ? it.tierObj.color : CONFIG.PLAIN_COLOR;
 const sellMode = () => coinsShown() && CONFIG.SKINS_MODE==="sell";
 const now = () => Math.round(performance.now() - S.t0);
 const studyMs = (t = performance.now()) => Math.round(t - S.studyT0);
-const condCode = c => CONDS.indexOf(c) + 1 || "";   // 1 = skins, 2 = plain
+const condCode = c => CONDS.indexOf(c) + 1 || "";   // 1 = skins, 2 = plain, 3 = control
 
 // Text versions of the coded answers. Each coded column gets a "<name>_text" column right after it in the data,
 // so the files carry both the number (for analysis) and the answer as shown to the participant.
@@ -515,7 +515,7 @@ function screenConsent(){
       <ul>
         <li>Monetos ir avatarai nėra tikri ir neturi jokios piniginės vertės. Tikri pinigai nenaudojami.</li>
         <li>Žaisti gali nustoti kada panorėjęs(-usi), o iš tyrimo pasitraukti gali bet kuriuo metu, nenurodydamas(-a) priežasties.</li>
-        <li>Registruojame tavo pasirinkimus žaidime, kiek laiko jie užtrunka, atsakymus į klausimyną apie lošimą, savijautos įvertinimus prieš žaidimą ir po jo bei demografinius duomenis (lytį, amžių, išsilavinimą). Užtikrinamas konfidencialumas ir anonimiškumas.</li>
+        <li>Registruojame tavo pasirinkimus žaidime, kiek laiko jie užtrunka, atsakymus į klausimyną apie lošimą, savijautos įvertinimus prieš žaidimą ir po jo bei demografinius duomenis (lytį, amžių, išsilavinimą, gyvenamąją vietą, užimtumą). Užtikrinamas konfidencialumas ir anonimiškumas.</li>
         <li>Dalyvauti gali tik 18 metų ir vyresni asmenys.</li>
       </ul>
       <p>Klausimai: <span class="num">${esc(CONFIG.CONTACT)}</span></p>
@@ -875,7 +875,7 @@ function endGame(reason){
   screenSAM("post", screenDemographics);
 }
 
-// Saved as gender (1 = Vyras, 2 = Moteris, 3 = Kita), age (18-100) and education (code into EDUCATION).
+// Saved as gender (1 = Vyras, 2 = Moteris, 3 = Kita), age (18-100), and education, residence and occupation (codes into those lists).
 function screenDemographics(){
   S.screen = "demographics";
   const shownAt = performance.now();
