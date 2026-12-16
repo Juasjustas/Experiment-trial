@@ -161,6 +161,7 @@ GET DATA
     residence_text A30
     occupation F1.0
     occupation_text A60
+    social_status F2.0
     completion_code A6.
 EXECUTE.
 DATASET NAME summary WINDOW=FRONT.
@@ -210,6 +211,7 @@ VARIABLE LABELS
   residence_text 'Didžiąją gyvenimo dalį gyvenu (text)'
   occupation 'Šiuo metu'
   occupation_text 'Šiuo metu (text)'
+  social_status 'Subjective social status (1-10 ladder)'
   completion_code 'Completion code'.
 
 VALUE LABELS
@@ -218,15 +220,16 @@ VALUE LABELS
   /gender 1 'Vyras' 2 'Moteris' 3 'Kita'
   /education 1 'Pagrindinis' 2 'Vidurinis' 3 'Profesinis' 4 'Aukštasis koleginis (profesinis bakalauras)'
     5 'Aukštasis universitetinis (bakalauras)' 6 'Aukštasis universitetinis (magistras)' 7 'Mokslų daktaras'
-  /residence 1 'Kaime' 2 'Mieste' 3 'Priemiestyje'
-  /occupation 1 'Dirbu' 2 'Studijuoju' 3 'Dirbu ir studijuoju' 4 'Nedirbu ir nestudijuoju'
+  /residence 1 'Kaime' 2 'Mieste' 3 'Miestelyje'
+  /occupation 1 'Dirbu' 2 'Studijuoju' 3 'Dirbu ir studijuoju' 4 'Nei dirbu, nei studijuoju'
+  /social_status 1 'Žemiausia' 10 'Aukščiausia'
   /sam_pre_valence sam_post_valence 1 'Unhappy' 9 'Happy'
   /sam_pre_arousal sam_post_arousal 1 'Calm' 9 'Excited'
   /sam_pre_dominance sam_post_dominance 1 'Controlled' 9 'In control'.
 
 VARIABLE LEVEL
   condition gender education residence occupation (NOMINAL)
-  /pgsi_1 pgsi_2 pgsi_3 pgsi_4 pgsi_5 pgsi_6 pgsi_7 pgsi_8 pgsi_9
+  /pgsi_1 pgsi_2 pgsi_3 pgsi_4 pgsi_5 pgsi_6 pgsi_7 pgsi_8 pgsi_9 social_status
    sam_pre_valence sam_pre_arousal sam_pre_dominance sam_post_valence sam_post_arousal sam_post_dominance (ORDINAL).
 
 * Derived variables: PGSI risk category (standard cut-offs) and SAM change (after - before).
