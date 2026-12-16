@@ -123,8 +123,11 @@
   .q-opts label:has(input:checked){border-color:var(--go); background:color-mix(in srgb, var(--go) 16%, var(--panel-2))}
   .q-opts label:has(input:focus-visible){outline:2px solid var(--coin); outline-offset:2px}
   .q-err{color:var(--warn)}
+  .q-ends{display:flex; justify-content:space-between; gap:12px; margin-top:6px; font-size:.8rem; color:var(--muted)}
   .q-opts.three{grid-template-columns:repeat(3,minmax(0,1fr))}
   .q-opts.list{grid-template-columns:1fr}
+  .q-opts.ten{grid-template-columns:repeat(10,minmax(0,1fr)); gap:4px}
+  .q-opts.ten label{padding-inline:0; min-width:0}
   .q-opts.list label{justify-content:flex-start; text-align:left; padding-inline:14px}
   .q-field{clear:both; width:100%; max-width:320px; background:#0b0e14; color:var(--text); border:1px solid var(--line); border-radius:8px; font:15px var(--body); padding:10px 12px}
   .q-field.short{max-width:120px}
@@ -160,6 +163,8 @@
     .card{padding:18px}
     .q-opts label{font-size:.8rem; padding-inline:3px}
     .q:has(.sam){padding:12px 8px}
+    .q:has(.ten){padding-inline:8px}
+    .q-opts.ten{gap:3px}
     .sam .fig{margin-inline:-8px; padding:2px}  /* let figures use the empty space above the in-between points */
   }
   @media (prefers-reduced-motion: reduce){ .strip{transition-duration:.6s !important} }
@@ -272,8 +277,11 @@ const SAM = {
 };
 
 // Where the participant has lived most of their life, and what they do now (saved as the 1-based code).
-const RESIDENCE = ["Kaime", "Mieste", "Priemiestyje"];
-const OCCUPATION = ["Dirbu", "Studijuoju", "Dirbu ir studijuoju", "Nedirbu ir nestudijuoju"];
+const RESIDENCE = ["Kaime", "Mieste", "Miestelyje"];
+const OCCUPATION = ["Dirbu", "Studijuoju", "Dirbu ir studijuoju", "Nei dirbu, nei studijuoju"];
+
+// Subjective social status ladder, saved as 1-10.
+const SOCIAL_STATUS = "Įsivaizduok, kad visi Lietuvos žmonės yra išsirikiavę į liniją nuo 1 iki 10. Ties 10 yra tokie, kurie turi daugiausiai pinigų, patį aukščiausią išsilavinimą, labiausiai visuomenėje vertinamą ar „prestižiniu“ laikomą darbą. Ties 1 yra tokie, kurie turi mažiausiai pinigų, žemiausią išsilavinimą, mažiausiai visuomenėje vertinamą ar „neprestižiniu“ laikomą darbą arba išvis jo neturi. Kurioje šios linijos vietoje (nuo 1 iki 10), tavo vertinimu, šiuo metu esi tu?";
 
 // Education levels (saved as the 1-based code).
 const EDUCATION = [
@@ -515,7 +523,7 @@ function screenConsent(){
       <ul>
         <li>Monetos ir avatarai nėra tikri ir neturi jokios piniginės vertės. Tikri pinigai nenaudojami.</li>
         <li>Žaisti gali nustoti kada panorėjęs(-usi), o iš tyrimo pasitraukti gali bet kuriuo metu, nenurodydamas(-a) priežasties.</li>
-        <li>Registruojame tavo pasirinkimus žaidime, kiek laiko jie užtrunka, atsakymus į klausimyną apie lošimą, savijautos įvertinimus prieš žaidimą ir po jo bei demografinius duomenis (lytį, amžių, išsilavinimą, gyvenamąją vietą, užimtumą). Užtikrinamas konfidencialumas ir anonimiškumas.</li>
+        <li>Registruojame tavo pasirinkimus žaidime, kiek laiko jie užtrunka, atsakymus į klausimyną apie lošimą, savijautos įvertinimus prieš žaidimą ir po jo bei demografinius duomenis (lytį, amžių, išsilavinimą, gyvenamąją vietą, užimtumą, socialinę padėtį). Užtikrinamas konfidencialumas ir anonimiškumas.</li>
         <li>Dalyvauti gali tik 18 metų ir vyresni asmenys.</li>
       </ul>
       <p>Klausimai: <span class="num">${esc(CONFIG.CONTACT)}</span></p>
@@ -842,7 +850,7 @@ function summary(){
     ...Object.fromEntries(S.pgsi.map((v,i)=>[`pgsi_${i+1}`, v])), pgsi_total:S.pgsi.reduce((a,b)=>a+b,0),
     ...Object.fromEntries(["pre","post"].flatMap(ph => SAM.scales.map(sc => [`sam_${ph}_${sc.id}`, S.sam[ph][sc.id]]))),
     gender:S.demo.gender, age:S.demo.age, education:S.demo.education, residence:S.demo.residence, occupation:S.demo.occupation,
-    completion_code:S.code,
+    social_status:S.demo.social_status, completion_code:S.code,
   });
 }
 function toCSV(rows, cols){
@@ -875,7 +883,8 @@ function endGame(reason){
   screenSAM("post", screenDemographics);
 }
 
-// Saved as gender (1 = Vyras, 2 = Moteris, 3 = Kita), age (18-100), and education, residence and occupation (codes into those lists).
+// Saved as gender (1 = Vyras, 2 = Moteris, 3 = Kita), age (18-100), education, residence and occupation (codes into those
+// lists) and social_status (1-10).
 function screenDemographics(){
   S.screen = "demographics";
   const shownAt = performance.now();
@@ -907,6 +916,11 @@ function screenDemographics(){
           <legend><span class="num">5.</span>Šiuo metu:</legend>
           <div class="q-opts list">${OCCUPATION.map((o,v) => `<label><input type="radio" name="occupation" value="${v+1}"><span>${esc(o)}</span></label>`).join("")}</div>
         </fieldset>
+        <fieldset class="q" id="d6">
+          <legend><span class="num">6.</span>${esc(SOCIAL_STATUS)}</legend>
+          <div class="q-opts ten">${[1,2,3,4,5,6,7,8,9,10].map(v => `<label><input type="radio" name="social_status" value="${v}"><span>${v}</span></label>`).join("")}</div>
+          <div class="q-ends"><span>1 – žemiausia</span><span>10 – aukščiausia</span></div>
+        </fieldset>
       </div>
       <p class="q-err" id="dErr" role="alert" hidden></p>
       <div class="row"><button class="btn-go" type="submit">Tęsti</button></div>
@@ -915,13 +929,14 @@ function screenDemographics(){
   const form = $("#demo"), err = $("#dErr");
   const read = () => {
     const g = $('input[name="gender"]:checked', form), ed = $('input[name="education"]:checked', form);
-    const rs = $('input[name="residence"]:checked', form), oc = $('input[name="occupation"]:checked', form);
+    const rs = $('input[name="residence"]:checked', form), oc = $('input[name="occupation"]:checked', form), ss = $('input[name="social_status"]:checked', form);
     const ageTxt = $("#age").value.trim(), age = Number(ageTxt);
     return {gender: g ? +g.value : null,
             age: /^\d+$/.test(ageTxt) && age >= 18 && age <= 100 ? age : null,
-            education: ed ? +ed.value : null, residence: rs ? +rs.value : null, occupation: oc ? +oc.value : null};
+            education: ed ? +ed.value : null, residence: rs ? +rs.value : null, occupation: oc ? +oc.value : null,
+            social_status: ss ? +ss.value : null};
   };
-  const check = d => [d.gender, d.age, d.education, d.residence, d.occupation].flatMap((v,i) => v===null ? [i] : []);
+  const check = d => [d.gender, d.age, d.education, d.residence, d.occupation, d.social_status].flatMap((v,i) => v===null ? [i] : []);
   const message = (d, missing) => missing.length===1 && missing[0]===1 && $("#age").value.trim()
     ? "Įvesk amžių skaičiais (18–100)." : `Atsakyk į visus klausimus (liko neatsakytų: ${missing.length}).`;
   form.oninput = form.onchange = () => {
@@ -1039,7 +1054,7 @@ async function finishStudy(){
 }
 
 function researcherPanel(sum, eventsCSV, summaryCSV){
-  const keys = ["condition","started_at","study_duration_s","game_duration_s","n_spins","inactive_n","inactive_total_s","pgsi_total","sam_pre_valence","sam_pre_arousal","sam_pre_dominance","sam_post_valence","sam_post_arousal","sam_post_dominance","gender","age","education","residence","occupation"];
+  const keys = ["condition","started_at","study_duration_s","game_duration_s","n_spins","inactive_n","inactive_total_s","pgsi_total","sam_pre_valence","sam_pre_arousal","sam_pre_dominance","sam_post_valence","sam_post_arousal","sam_post_dominance","gender","age","education","residence","occupation","social_status"];
   return `<div class="card">
     <span class="eyebrow">Researcher view · demo only</span>
     <h2>Recorded data for this session</h2>
