@@ -167,7 +167,6 @@
     .q-opts.ten{gap:3px}
     .sam .fig{margin-inline:-8px; padding:2px}  /* let figures use the empty space above the in-between points */
   }
-  @media (prefers-reduced-motion: reduce){ .strip{transition-duration:.6s !important} }
 </style>
 
 <div class="wrap" id="app"></div>
@@ -189,8 +188,12 @@ const CONFIG = {
   SAME_SEQUENCE_FOR_ALL: true,
   SEED: 20260944,             // chosen so early outcomes are typical: no Legendary in the first 10 spins, ~96% return over 60
   // Override single spins (spin number: item name). Every other spin stays exactly as the seed makes it.
-  // 20 <-> 47 swap: the first Legendary comes at spin 20 instead of 47; total payout (and the spin-71 out-of-coins point) is unchanged.
-  FIXED_DROPS: {20: "Pašvaistės valdovas", 47: "Šalnakandis"},
+  // 20 <-> 47 swap: the first Legendary comes at spin 20 instead of 47.
+  // Nothing else changes before case 71. Cases 71 and 73 are upgraded to a Rare and an Epic, and the 118 Legendary moves
+  // to 145 (swapped with a common), so with 1 000 starting coins every participant runs out of coins after exactly
+  // 140 cases (instead of 71). Legendaries: 20, 86, 145.
+  FIXED_DROPS: {20: "Pašvaistės valdovas", 47: "Šalnakandis", 71: "Šalnakandis", 73: "Audra", 118: "Samana", 145: "Auksinis orakulas"},
+  GAME_VERSION: 2,            // saved with each participant; 2 = runs out at case 140 and same spin speed for everyone
 
   // Groups: "skins" (avatars with rarity info), "plain" (same avatars, no rarity info, one background colour)
   // and "control" (same avatars as plain, but no coins, values or costs at all). Participants are split evenly
@@ -787,10 +790,9 @@ function spin(){
   const win = strip.children[WIN_INDEX];
   const x = -centerOn(win, plan.jitter*win.offsetWidth);
   strip.getBoundingClientRect();
-  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  strip.style.transition = `transform ${reduce?600:SPIN_MS}ms cubic-bezier(.1,.75,.18,1)`;
+  strip.style.transition = `transform ${SPIN_MS}ms cubic-bezier(.1,.75,.18,1)`;   // same for everyone, also with "reduce motion" on
   strip.style.transform = `translateX(${x}px)`;
-  setTimeout(() => finishSpin(plan), (reduce?600:SPIN_MS) + 150);
+  setTimeout(() => finishSpin(plan), SPIN_MS + 150);
 }
 
 function finishSpin(plan){
@@ -850,7 +852,7 @@ function summary(){
     ...Object.fromEntries(S.pgsi.map((v,i)=>[`pgsi_${i+1}`, v])), pgsi_total:S.pgsi.reduce((a,b)=>a+b,0),
     ...Object.fromEntries(["pre","post"].flatMap(ph => SAM.scales.map(sc => [`sam_${ph}_${sc.id}`, S.sam[ph][sc.id]]))),
     gender:S.demo.gender, age:S.demo.age, education:S.demo.education, residence:S.demo.residence, occupation:S.demo.occupation,
-    social_status:S.demo.social_status, completion_code:S.code,
+    social_status:S.demo.social_status, completion_code:S.code, game_version:CONFIG.GAME_VERSION,
   });
 }
 function toCSV(rows, cols){
