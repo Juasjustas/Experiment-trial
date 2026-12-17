@@ -162,7 +162,8 @@ GET DATA
     occupation F1.0
     occupation_text A60
     social_status F2.0
-    completion_code A6.
+    completion_code A6
+    game_version F1.0.
 EXECUTE.
 DATASET NAME summary WINDOW=FRONT.
 
@@ -212,7 +213,8 @@ VARIABLE LABELS
   occupation 'Šiuo metu'
   occupation_text 'Šiuo metu (text)'
   social_status 'Subjective social status (1-10 ladder)'
-  completion_code 'Completion code'.
+  completion_code 'Completion code'
+  game_version 'Game version (blank/1 = out of coins at case 71, 2 = at case 140, same spin speed)'.
 
 VALUE LABELS
   condition 1 'Skins (rarity shown)' 2 'Plain skins (no rarity)' 3 'Control (no coins, no rarity)'
